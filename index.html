@@ -3003,6 +3003,8 @@ function boss() {
 const CLOUD_URL = 'https://script.google.com/macros/s/AKfycbzy6vyLHoZH4nJlts34AGBWZGUrel2LFdnXpIEJE-pYk5UBgpgGzg_3nn-HX_I0Kv4JZg/exec';               // 老師部署好的 Google Apps Script 網址（空白 = 只存在這台平板）
 const CLOUD_KEY = 'liangli-td';     // 要跟 Google 程式裡的 KEY 一樣
 let whoSkip = false;
+// Opened from a child's own home in the town: …/time-detective/?who=名字 → open as that child (only if the name is on the list).
+let urlWho = ''; try { urlWho = (new URLSearchParams(location.search).get('who') || '').trim(); } catch (e) {}
 // Progress saved on this tablet before names existed: copy it aside once, never delete it; a child can claim it.
 const OLD_KEY = 'time-detective-unclaimed', OLD_TAKEN = 'time-detective-unclaimed-by', OLD_NO = 'time-detective-unclaimed-no';
 try {
@@ -3086,6 +3088,12 @@ async function whoPage() {
   let names = [];
   try { const r = await (await fetch(CLOUD_URL + '?a=list&key=' + CLOUD_KEY)).json(); names = r.names || []; } catch (e) { return offline(); }
   if (!names.length) return offline();
+  if (urlWho) {
+    const w = urlWho; urlWho = ''; try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+    // the town only knows the given name (立棠) → accept it when exactly one name on the list ends with it
+    const hit = names.includes(w) ? [w] : (w.length >= 2 ? names.filter(n => n.endsWith(w)) : []);
+    if (hit.length === 1) return pickWho(hit[0], msg);
+  }
   msg.textContent = '';
   grid.innerHTML = names.map(n => `<button class="${n === S.who ? 'me' : ''}">${esc(n)}</button>`).join('');
   grid.querySelectorAll('button').forEach((b, i) => b.onclick = () => pickWho(names[i], msg));
