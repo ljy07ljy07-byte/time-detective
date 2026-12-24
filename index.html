@@ -73,6 +73,14 @@ body.show-zh span.zh { display: inline; }
 .brand svg { width: 34px; height: 34px; }
 .brand b { font-family: var(--display); font-size: 20px; font-weight: 800; }
 .toggles { display: flex; gap: 8px; flex-wrap: wrap; }
+.who-chip { border-color: var(--pp); font-weight: 700; }
+.who-page { max-width: 560px; margin: 24px auto; text-align: center; }
+.who-page h2 { font-size: 30px; margin: 10px 0 4px; }
+.who-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; margin: 20px 0; }
+.who-grid button { font-size: 24px; font-weight: 800; padding: 22px 10px; border-radius: 18px; border: 2px solid var(--line); background: var(--card); color: var(--ink); }
+.who-grid button.me { border-color: var(--pp); box-shadow: 0 0 0 3px var(--pp) inset; }
+.who-grid button:active { transform: scale(.97); }
+.who-msg { min-height: 24px; font-size: 18px; }
 .chip-btn { border: 1.5px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
 .chip-btn[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 
@@ -998,7 +1006,7 @@ const codeCard = (key, round) => { const [e, zh, en] = CODES[key]; return `<div 
   <div class="cv"><span class="ce">${e}</span><span><b>${zh}</b><br><span class="muted">${en}</span></span></div>
   <div class="muted" style="font-size:14.5px">It is now on your town map 🗺️. Tell your parent or teacher what you got!<span class="zh">它已經放進你的小鎮地圖了。告訴爸爸媽媽或老師你拿到了什麼！</span></div></div>`; };
 const unitStars = id => [1, 2, 3].reduce((a, n) => a + (S.stars[`${id}-${n}`] || 0), 0);
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function save(local) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (!local && typeof cloudSoon === 'function') cloudSoon(); }
 document.body.classList.toggle('show-zh', !!S.zh);
 
 const app = document.getElementById('app');
@@ -2023,7 +2031,7 @@ function topBar() {
   return `<div class="top"><button class="back brand" data-go="home" aria-label="Home">
       <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="17" cy="17" r="11" fill="none" stroke="var(--ink)" stroke-width="3.5"/><line x1="25" y1="25" x2="35" y2="35" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/><line x1="17" y1="17" x2="17" y2="10" stroke="var(--pp)" stroke-width="2.5" stroke-linecap="round"/><line x1="17" y1="17" x2="22" y2="19" stroke="var(--pp)" stroke-width="2.5" stroke-linecap="round"/></svg>
       <b>Time Detective</b></button>
-    <div class="toggles"><button class="chip-btn" data-go="map" title="Town map">🗺️ ${mapGot()}/${MAPKEYS().length}</button><button class="chip-btn" data-go="shop" title="Coins">🪙 ${coinBal()}</button><button class="chip-btn" id="voiceBtn" aria-label="Reading voice">🔊</button><button class="chip-btn" data-go="casebook">Casebook</button><button class="chip-btn" id="zhBtn" aria-pressed="${!!S.zh}">中文對照</button></div></div>`;
+    <div class="toggles">${CLOUD_URL && S.who ? `<button class="chip-btn who-chip" data-go="who" title="換人">👤 ${esc(S.who)}</button>` : ''}<button class="chip-btn" data-go="map" title="Town map">🗺️ ${mapGot()}/${MAPKEYS().length}</button><button class="chip-btn" data-go="shop" title="Coins">🪙 ${coinBal()}</button><button class="chip-btn" id="voiceBtn" aria-label="Reading voice">🔊</button><button class="chip-btn" data-go="casebook">Casebook</button><button class="chip-btn" id="zhBtn" aria-pressed="${!!S.zh}">中文對照</button></div></div>`;
 }
 function wire(root) {
   root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
@@ -2504,6 +2512,7 @@ window.addEventListener('hashchange', render);
 
 function render() {
   const id = location.hash.slice(1);
+  if (id === 'who' || (CLOUD_URL && !S.who && !whoSkip)) return whoPage();
   if (id === 'casebook') return casebook();
   if (id === 'map') return mapPage();
   if (id === 'shop') return shopPage();
@@ -2987,6 +2996,107 @@ function boss() {
     else if (right === 10 && usedFill) document.getElementById('res').insertAdjacentHTML('afterbegin', `<div class="nocode">🔒 You used “Show all answers”, so there is no code this time. Reload the page and try it on your own.<span class="zh">按過「顯示全部答案」就拿不到密碼，重新整理頁面自己做一次。</span></div>`);
   };
 }
+
+// ───────── Cloud record (added 2026-12-24) ─────────
+// The child taps their own name once; progress then follows them to any tablet.
+// Teacher sees each child's time and progress in her Google Sheet 「良立文教 時態偵探 學習紀錄」.
+const CLOUD_URL = 'https://script.google.com/macros/s/AKfycbzy6vyLHoZH4nJlts34AGBWZGUrel2LFdnXpIEJE-pYk5UBgpgGzg_3nn-HX_I0Kv4JZg/exec';               // 老師部署好的 Google Apps Script 網址（空白 = 只存在這台平板）
+const CLOUD_KEY = 'liangli-td';     // 要跟 Google 程式裡的 KEY 一樣
+let whoSkip = false;
+let DEV = ''; try { DEV = localStorage.getItem('time-detective-device') || ''; if (!DEV) { DEV = Math.random().toString(36).slice(2, 10); localStorage.setItem('time-detective-device', DEV); } } catch (e) { DEV = 'x'; }
+S.use = S.use || {}; S.lessons = S.lessons || {};
+const PREFER_LOCAL = ['zh', 'music', 'voice', 'rate', 'who', 'name'];
+// Merge two progress records: nothing earned on either tablet is ever lost.
+function mergeS(a, b) {
+  if (a == null) return b; if (b == null) return a;
+  if (Array.isArray(a) && Array.isArray(b)) { const seen = new Set(a.map(x => JSON.stringify(x))); return a.concat(b.filter(x => !seen.has(JSON.stringify(x)))); }
+  if (typeof a === 'number' && typeof b === 'number') return Math.max(a, b);
+  if (typeof a === 'boolean' && typeof b === 'boolean') return a || b;
+  if (typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+    const o = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) o[k] = PREFER_LOCAL.includes(k) ? (b[k] != null && b[k] !== '' ? b[k] : a[k]) : mergeS(a[k], b[k]);
+    return o;
+  }
+  return b !== '' ? b : a;
+}
+// Time: count 15 s at a time while the page is open and the child touched it in the last 2 minutes.
+const tpeDay = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+let lastAct = Date.now();
+['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(ev => addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true }));
+setInterval(() => {
+  if (document.hidden || Date.now() - lastAct > 120e3) return;
+  const d = (S.use[DEV] = S.use[DEV] || {}); const t = tpeDay(); d[t] = (d[t] || 0) + 15; save();
+}, 15000);
+function cloudSum() {
+  let nx = ''; try { nx = nextTask().zh; } catch (e) {}
+  // finished lessons/levels, so the teacher's「App 進度」page can list them (label + best score)
+  const done = {};
+  for (const k of Object.keys(S.codes || {})) {
+    if (!S.codes[k]) continue;
+    let m = k.match(/^([a-z]+)-L(\d)$/), lb = '';
+    if (m) { const c = CH.find(x => x.id === m[1]); lb = c ? `${c.zh}・小課 ${LETTERS[m[2] - 1]}` : k; }
+    else if ((m = k.match(/^v3-(\d+)$/))) lb = `動詞三態・第 ${m[1]} 關`;
+    else if (k === 'v3-final') lb = '動詞三態・綜合測驗'; else if (k === 'boss') lb = '總複習 The Case Report'; else lb = k;
+    done[k] = [lb, S.cbest[k.replace(/^v3-(\d+)$/, 'v3-L$1')] || (k === 'boss' ? S.boss || 0 : 0)];
+  }
+  return { places: `${mapGot()} / ${MAPKEYS().length}`, coins: coinBal(), stars: totalStars(), next: nx, done };
+}
+let cloudTimer = null, cloudBusy = false;
+function cloudSoon() { if (!CLOUD_URL || !S.who || cloudTimer) return; cloudTimer = setTimeout(() => { cloudTimer = null; cloudPush(); }, 30000); }
+async function cloudPush(leaving) {
+  if (!CLOUD_URL || !S.who) return;
+  const body = JSON.stringify({ a: 'save', key: CLOUD_KEY, who: S.who, data: S, sum: cloudSum() });
+  if (leaving) { try { fetch(CLOUD_URL, { method: 'POST', body, keepalive: true, mode: 'no-cors' }); } catch (e) {} return; }
+  if (cloudBusy) return; cloudBusy = true;
+  try {
+    const who = S.who, r = await (await fetch(CLOUD_URL, { method: 'POST', body })).json();
+    if (r.ok && r.data && S.who === who) { S = mergeS(r.data, S); save(true); }
+  } catch (e) {} finally { cloudBusy = false; }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) cloudPush(true); });
+addEventListener('pagehide', () => cloudPush(true));
+
+async function whoPage() {
+  musicStop();
+  app.innerHTML = `<section class="card who-page"><div class="lb-brand"><img src="${LOGO}" alt=""><b>良立文教</b></div>
+    <h2>🕵️ 你是哪一位偵探？</h2><p class="muted" style="margin:0">點你自己的名字，換哪一台平板，進度都會跟著你。</p>
+    <div class="who-grid" id="whoGrid"></div><div class="who-msg" id="whoMsg">⏳ 正在找名單…</div>
+    ${S.who ? '<button class="ghost-btn" data-go="home">← 回去</button>' : ''}</section>`;
+  wire(app);
+  const msg = document.getElementById('whoMsg'), grid = document.getElementById('whoGrid');
+  const offline = () => { msg.innerHTML = '連不上網路 😢 <button class="ghost-btn" id="whoSkip">先直接玩（進度先存在這台）</button>'; document.getElementById('whoSkip').onclick = () => { whoSkip = true; go('home'); }; };
+  let names = [];
+  try { const r = await (await fetch(CLOUD_URL + '?a=list&key=' + CLOUD_KEY)).json(); names = r.names || []; } catch (e) { return offline(); }
+  if (!names.length) return offline();
+  msg.textContent = '';
+  grid.innerHTML = names.map(n => `<button class="${n === S.who ? 'me' : ''}">${esc(n)}</button>`).join('');
+  grid.querySelectorAll('button').forEach((b, i) => b.onclick = () => pickWho(names[i], msg));
+}
+async function pickWho(name, msg) {
+  if (name === S.who) return go('home');
+  msg.textContent = `⏳ 正在打開 ${name} 的偵探檔案…`;
+  if (S.who) {   // another child used this tablet: hand their record in, then start from a clean file
+    await cloudPush();
+    S = { stars: {}, brief: {}, boss: null, zh: S.zh, music: S.music, codes: {}, lessons: {}, cbest: {}, spent: 0, redeem: [], use: {} };
+  }
+  let cloud = null;
+  try { const r = await (await fetch(CLOUD_URL + '?a=load&key=' + CLOUD_KEY + '&who=' + encodeURIComponent(name))).json(); cloud = r.data || null; }
+  catch (e) { msg.textContent = '連不上網路 😢 請再點一次'; return; }
+  S = mergeS(cloud || {}, S); S.who = name; if (!S.name) S.name = name;
+  S.brief = S.brief || {}; S.codes = S.codes || {}; S.stars = S.stars || {}; S.lessons = S.lessons || {}; S.cbest = S.cbest || {}; S.redeem = S.redeem || []; S.spent = S.spent || 0; S.use = S.use || {};
+  save(true); cloudPush();
+  go('home'); toast(cloud ? `歡迎回來，${name}！進度都在 👍` : `${name}，開始你的偵探任務吧！`);
+}
+// On every open: pull in what this child did on other tablets.
+(async () => {
+  if (!CLOUD_URL || !S.who) return;
+  try {
+    const who = S.who, r = await (await fetch(CLOUD_URL + '?a=load&key=' + CLOUD_KEY + '&who=' + encodeURIComponent(who))).json();
+    if (!r.data || S.who !== who) return;
+    const before = JSON.stringify(S.codes) + JSON.stringify(S.cbest) + S.spent;
+    S = mergeS(r.data, S); save(true);
+    if (before !== JSON.stringify(S.codes) + JSON.stringify(S.cbest) + S.spent && !location.hash) render();
+  } catch (e) {}
+})();
 
 render();
 </script>
