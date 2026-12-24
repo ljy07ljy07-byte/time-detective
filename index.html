@@ -2512,7 +2512,7 @@ window.addEventListener('hashchange', render);
 
 function render() {
   const id = location.hash.slice(1);
-  if (id === 'who' || (CLOUD_URL && !S.who && !whoSkip)) return whoPage();
+  if (id === 'who' || (CLOUD_URL && ((!S.who && !whoSkip) || whoAsk))) return whoPage();
   if (id === 'casebook') return casebook();
   if (id === 'map') return mapPage();
   if (id === 'shop') return shopPage();
@@ -3003,6 +3003,15 @@ function boss() {
 const CLOUD_URL = 'https://script.google.com/macros/s/AKfycbzy6vyLHoZH4nJlts34AGBWZGUrel2LFdnXpIEJE-pYk5UBgpgGzg_3nn-HX_I0Kv4JZg/exec';               // 老師部署好的 Google Apps Script 網址（空白 = 只存在這台平板）
 const CLOUD_KEY = 'liangli-td';     // 要跟 Google 程式裡的 KEY 一樣
 let whoSkip = false;
+// Shared classroom tablets: ask "who are you?" every time the app opens, and again after 10 idle minutes.
+let whoAsk = !!(CLOUD_URL && S.who);
+const IDLE_ASK = 10 * 60e3;
+function idleCheck() {
+  if (!CLOUD_URL || !S.who || whoAsk || Date.now() - lastAct < IDLE_ASK) return;
+  cloudPush(); whoAsk = true; musicStop(); location.hash = ''; render(); window.scrollTo(0, 0);
+}
+setInterval(idleCheck, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
 let DEV = ''; try { DEV = localStorage.getItem('time-detective-device') || ''; if (!DEV) { DEV = Math.random().toString(36).slice(2, 10); localStorage.setItem('time-detective-device', DEV); } } catch (e) { DEV = 'x'; }
 S.use = S.use || {}; S.lessons = S.lessons || {};
 const PREFER_LOCAL = ['zh', 'music', 'voice', 'rate', 'who', 'name'];
@@ -3060,10 +3069,11 @@ async function whoPage() {
   app.innerHTML = `<section class="card who-page"><div class="lb-brand"><img src="${LOGO}" alt=""><b>良立文教</b></div>
     <h2>🕵️ 你是哪一位偵探？</h2><p class="muted" style="margin:0">點你自己的名字，換哪一台平板，進度都會跟著你。</p>
     <div class="who-grid" id="whoGrid"></div><div class="who-msg" id="whoMsg">⏳ 正在找名單…</div>
-    ${S.who ? '<button class="ghost-btn" data-go="home">← 回去</button>' : ''}</section>`;
+    ${S.who ? `<button class="ghost-btn" id="whoSame">我是 ${esc(S.who)}，繼續 →</button>` : ''}</section>`;
   wire(app);
+  const same = document.getElementById('whoSame'); if (same) same.onclick = () => { whoAsk = false; go('home'); };
   const msg = document.getElementById('whoMsg'), grid = document.getElementById('whoGrid');
-  const offline = () => { msg.innerHTML = '連不上網路 😢 <button class="ghost-btn" id="whoSkip">先直接玩（進度先存在這台）</button>'; document.getElementById('whoSkip').onclick = () => { whoSkip = true; go('home'); }; };
+  const offline = () => { msg.innerHTML = '連不上網路 😢 <button class="ghost-btn" id="whoSkip">先直接玩（進度先存在這台）</button>'; document.getElementById('whoSkip').onclick = () => { whoSkip = true; whoAsk = false; go('home'); }; };
   let names = [];
   try { const r = await (await fetch(CLOUD_URL + '?a=list&key=' + CLOUD_KEY)).json(); names = r.names || []; } catch (e) { return offline(); }
   if (!names.length) return offline();
@@ -3072,16 +3082,16 @@ async function whoPage() {
   grid.querySelectorAll('button').forEach((b, i) => b.onclick = () => pickWho(names[i], msg));
 }
 async function pickWho(name, msg) {
-  if (name === S.who) return go('home');
+  if (name === S.who) { whoAsk = false; return go('home'); }
   msg.textContent = `⏳ 正在打開 ${name} 的偵探檔案…`;
-  if (S.who) {   // another child used this tablet: hand their record in, then start from a clean file
-    await cloudPush();
-    S = { stars: {}, brief: {}, boss: null, zh: S.zh, music: S.music, codes: {}, lessons: {}, cbest: {}, spent: 0, redeem: [], use: {} };
-  }
+  // another child used this tablet: hand their record in. Then always start from a clean file
+  // (progress saved before anyone tapped a name is not given to anyone — teacher's choice, 2026-12-24).
+  if (S.who) await cloudPush();
+  S = { stars: {}, brief: {}, boss: null, zh: S.zh, music: S.music, codes: {}, lessons: {}, cbest: {}, spent: 0, redeem: [], use: {} };
   let cloud = null;
   try { const r = await (await fetch(CLOUD_URL + '?a=load&key=' + CLOUD_KEY + '&who=' + encodeURIComponent(name))).json(); cloud = r.data || null; }
   catch (e) { msg.textContent = '連不上網路 😢 請再點一次'; return; }
-  S = mergeS(cloud || {}, S); S.who = name; if (!S.name) S.name = name;
+  S = mergeS(cloud || {}, S); S.who = name; whoAsk = false; if (!S.name) S.name = name;
   S.brief = S.brief || {}; S.codes = S.codes || {}; S.stars = S.stars || {}; S.lessons = S.lessons || {}; S.cbest = S.cbest || {}; S.redeem = S.redeem || []; S.spent = S.spent || 0; S.use = S.use || {};
   save(true); cloudPush();
   go('home'); toast(cloud ? `歡迎回來，${name}！進度都在 👍` : `${name}，開始你的偵探任務吧！`);
