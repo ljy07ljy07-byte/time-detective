@@ -3003,6 +3003,15 @@ function boss() {
 const CLOUD_URL = 'https://script.google.com/macros/s/AKfycbzy6vyLHoZH4nJlts34AGBWZGUrel2LFdnXpIEJE-pYk5UBgpgGzg_3nn-HX_I0Kv4JZg/exec';               // 老師部署好的 Google Apps Script 網址（空白 = 只存在這台平板）
 const CLOUD_KEY = 'liangli-td';     // 要跟 Google 程式裡的 KEY 一樣
 let whoSkip = false;
+// Progress saved on this tablet before names existed: copy it aside once, never delete it; a child can claim it.
+const OLD_KEY = 'time-detective-unclaimed', OLD_TAKEN = 'time-detective-unclaimed-by', OLD_NO = 'time-detective-unclaimed-no';
+try {
+  const has = o => o && ((o.codes && Object.keys(o.codes).length) || (o.cbest && Object.keys(o.cbest).length) || (o.stars && Object.keys(o.stars).length));
+  if (!S.who && has(S) && !localStorage.getItem(OLD_KEY)) localStorage.setItem(OLD_KEY, JSON.stringify(S));
+} catch (e) {}
+function oldProgress() {
+  try { if (localStorage.getItem(OLD_TAKEN)) return null; const o = JSON.parse(localStorage.getItem(OLD_KEY) || 'null'); return o && o.codes ? o : null; } catch (e) { return null; }
+}
 // Shared classroom tablets: ask "who are you?" every time the app opens, and again after 10 idle minutes.
 let whoAsk = !!(CLOUD_URL && S.who);
 const IDLE_ASK = 10 * 60e3;
@@ -3094,7 +3103,27 @@ async function pickWho(name, msg) {
   S = mergeS(cloud || {}, S); S.who = name; whoAsk = false; if (!S.name) S.name = name;
   S.brief = S.brief || {}; S.codes = S.codes || {}; S.stars = S.stars || {}; S.lessons = S.lessons || {}; S.cbest = S.cbest || {}; S.redeem = S.redeem || []; S.spent = S.spent || 0; S.use = S.use || {};
   save(true); cloudPush();
+  const old = oldProgress(); let no = []; try { no = JSON.parse(localStorage.getItem(OLD_NO) || '[]'); } catch (e) {}
+  if (old && !no.includes(name)) return claimPage(name, old);
   go('home'); toast(cloud ? `歡迎回來，${name}！進度都在 👍` : `${name}，開始你的偵探任務吧！`);
+}
+function claimPage(name, old) {
+  const cur = S; S = Object.assign({ stars: {}, brief: {}, codes: {}, lessons: {}, cbest: {}, spent: 0, redeem: [] }, old);
+  let places = 0, coins = 0; try { places = mapGot(); coins = coinBal(); } catch (e) {} S = cur;
+  app.innerHTML = `<section class="card who-page"><h2>🔎 這台平板裡有之前的進度</h2>
+    <p style="font-size:20px;margin:16px 0">${old.name ? `名字：<b>${esc(old.name)}</b><br>` : ''}🗺️ 小鎮地點 <b>${places}</b> 個　🪙 金幣 <b>${coins}</b></p>
+    <h2 style="font-size:26px">${esc(name)}，這是你的進度嗎？</h2>
+    <div class="who-grid"><button id="oldYes">✅ 是我的</button><button id="oldNo">❌ 不是</button></div></section>`;
+  document.getElementById('oldYes').onclick = () => {
+    const o = JSON.parse(JSON.stringify(old)); PREFER_LOCAL.forEach(k => delete o[k]);
+    S = mergeS(S, o); S.who = name; if (!S.name && old.name) S.name = old.name;
+    try { localStorage.setItem(OLD_TAKEN, name); } catch (e) {}
+    save(true); cloudPush(); go('home'); toast(`好了！之前的進度都放進 ${name} 的檔案了 👍`);
+  };
+  document.getElementById('oldNo').onclick = () => {
+    try { const no = JSON.parse(localStorage.getItem(OLD_NO) || '[]'); no.push(name); localStorage.setItem(OLD_NO, JSON.stringify(no)); } catch (e) {}
+    go('home'); toast(`${name}，開始你的偵探任務吧！`);
+  };
 }
 // On every open: pull in what this child did on other tablets.
 (async () => {
