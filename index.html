@@ -1380,7 +1380,7 @@ function mountPlayer(root, secs, onEnd) {
     const sm = sent.match(/@[1m]\[?(?:[^>\] ]*>)?([^ \]]+)/), sw = sm ? sm[1].replace(/\u00a0/g, ' ') : '';
     const SUBJ = { 'you': ['👉', '你', 'you'], 'we': ['🙋🙋', '我們', 'we'], 'nora': ['👧', '女生', 'she'], 'theo': ['👦', '男生', 'he'], 'mr. hale': ['👨', '男生', 'he'], 'nora & theo': ['👧👦', '兩個人', 'they'], 'they': ['👥', '很多人', 'they'], 'i': ['🙋', '我自己', 'I'], 'the clock': ['⏰', '一個東西', 'it'] };
     const info = SUBJ[sw.toLowerCase()];
-    const grp = info && ['she', 'he', 'it'].includes(info[2]) ? ['one', '👤 he・she・it'] : ['many', '👥 I・you・we・they'];
+    const grp = info && ['she', 'he', 'it'].includes(info[2]) ? ['one', '👤 he・she・it'] : rule === '用 am' ? ['many', '🙋 I'] : rule === '用 are' ? ['many', '👥 you・we・they'] : ['many', '👥 I・you・we・they'];
     const MERGE = { '過去式不分人': '動詞過去式', 'did 不分人': 'Did … + 原形', 'didn’t 不分人': 'didn’t + 原形', 'will 不分人': 'will + 原形', 'won’t 不分人': 'won’t + 原形', 'had 不分人': 'had + 過去分詞' };
     const merge = info && MERGE[rule];
     const EVERY = [['👧', 'Nora'], ['👦', 'Theo'], ['👥', 'They'], ['🙋', 'I']];
